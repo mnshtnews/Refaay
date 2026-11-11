@@ -70,6 +70,9 @@
   .lvc-track{flex:1;height:8px;border-radius:6px;background:#efe4d1;overflow:hidden}
   .lvc-track i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#f4a02d,#ffd55f);transition:width .2s ease}
   .lvc-pct{min-width:44px;text-align:center;font:700 .8rem system-ui,sans-serif;color:#8a5e2a;font-variant-numeric:tabular-nums}
+  .lvc-link{margin:0 0 14px;padding:14px;border:1px solid #eadfc9;border-radius:16px;background:#fffdf8}
+  .lvc-linkrow{display:flex;gap:8px;margin-top:10px}
+  .lvc-linkrow input{flex:1;min-width:0;min-height:46px;padding:0 12px;border:1px solid #e3d5bd;border-radius:12px;font:500 .85rem system-ui,sans-serif;background:#fff;color:#3d3022}
   .lvc-note{margin-top:10px;font-size:.78rem;color:#9a8a76;line-height:1.7}
   .lvc-warn{margin-top:10px;padding:9px 12px;border-radius:12px;background:#fff3dc;color:#8a5e2a;font-size:.8rem;line-height:1.7}
   @media(max-width:620px){.lvc-current{grid-template-columns:1fr}.lvc-actions .lvc-btn{flex:1 1 calc(50% - 8px)}}
@@ -169,6 +172,13 @@
     const info = data && data.login_video;
     if (!info || playedThisLogin) { primed = null; return false; }
     playedThisLogin = true; // مرة واحدة لكل تسجيل دخول (في الذاكرة فقط، مش localStorage)
+    if (info.link) { // رابط خارجي (درايف…): النظام ما يفتحش، المستخدمة تتحوّل للرابط في نفس التاب
+      primed = null;
+      if (!/^https:\/\//i.test(info.link)) return false;
+      try { sessionStorage.setItem('arLoginVideoRedirect', '1'); } catch (_) {}
+      location.href = info.link;
+      return 'redirect';
+    }
     return showPlayer(info, { preview: false });
   }
 
@@ -178,16 +188,35 @@
     let u = null; try { u = state.user; } catch (_) {}
     if (!u || u.role !== 'owner' || String(u.username || '').toLowerCase() !== 'shrouk') { host.remove(); return; }
     injectCss();
-    host.innerHTML = '<section class="owner-feature-card owner-video-card"><div class="lvc-head"><div><div class="lvc-title"><span class="owner-card-icon" aria-hidden="true">🎬</span> فيديو الترحيب</div><p class="lvc-caption">فيديو يشتغل تلقائيًا أول ما تسجّلي الدخول (بعد رمز التحقق) ولازم يكتمل قبل ما يفتح النظام، مرة واحدة فقط في كل تسجيل دخول. خاص بحسابك ولا يظهر لأي حساب آخر.</p></div><span class="lvc-badge" id="lvcBadge">لا يوجد فيديو</span></div><div id="lvcBody"><div class="owner-small">جارٍ التحميل…</div></div><div class="lvc-progress" id="lvcProgress"><div class="lvc-track"><i id="lvcFill"></i></div><span class="lvc-pct" id="lvcPct">0%</span><button type="button" class="lvc-btn" id="lvcCancel">إلغاء</button></div><div id="lvcWarn"></div></section>';
+    host.innerHTML = '<section class="owner-feature-card owner-video-card"><div class="lvc-head"><div><div class="lvc-title"><span class="owner-card-icon" aria-hidden="true">🎬</span> فيديو الترحيب</div><p class="lvc-caption">فيديو يشتغل تلقائيًا أول ما تسجّلي الدخول (بعد رمز التحقق) ولازم يكتمل قبل ما يفتح النظام، مرة واحدة فقط في كل تسجيل دخول. خاص بحسابك ولا يظهر لأي حساب آخر.</p></div><span class="lvc-badge" id="lvcBadge">لا يوجد فيديو</span></div><div class="lvc-link"><div class="lvc-title" style="font-size:.92rem">🔗 رابط الفيديو (Google Drive / YouTube)</div><div class="lvc-linkrow"><input id="lvcLink" type="url" inputmode="url" dir="ltr" autocomplete="off" placeholder="https://drive.google.com/file/d/…/view"><button type="button" class="lvc-btn primary" id="lvcLinkSave">حفظ الرابط</button></div><div class="lvc-actions" id="lvcLinkActions" style="display:none"><button type="button" class="lvc-btn" id="lvcLinkOpen">فتح الرابط للتجربة</button><button type="button" class="lvc-btn danger" id="lvcLinkDel">حذف الرابط</button></div><p class="lvc-note">بعد تسجيل الدخول (باسورد + OTP) بتتحوّلي للرابط ده <b>بدل ما النظام يفتح</b>، ولما تخلصي ارجعي للنظام (زرار الرجوع أو افتحي لينكه) وهتلاقي نفسك مسجّلة. لازم مشاركة الفيديو في درايف تكون «أي شخص لديه الرابط». <b>الرابط له الأولوية</b> على الفيديو المرفوع تحت.</p></div><div id="lvcBody"><div class="owner-small">جارٍ التحميل…</div></div><div class="lvc-progress" id="lvcProgress"><div class="lvc-track"><i id="lvcFill"></i></div><span class="lvc-pct" id="lvcPct">0%</span><button type="button" class="lvc-btn" id="lvcCancel">إلغاء</button></div><div id="lvcWarn"></div></section>';
     const $ = s => host.querySelector(s);
     let current = null, maxMb = 50, xhr = null;
 
+    let link = null;
+    function renderLink() {
+      $('#lvcLink').value = link ? link.url : '';
+      $('#lvcLinkActions').style.display = link ? 'flex' : 'none';
+      $('#lvcBadge').textContent = link ? 'مفعّل (رابط)' : (current ? 'مفعّل' : 'لا يوجد فيديو');
+      $('#lvcBadge').classList.toggle('on', !!(link || current));
+    }
+    $('#lvcLinkSave').addEventListener('click', async () => {
+      const v = $('#lvcLink').value.trim(); if (!v) { notify('الصقي رابط الفيديو الأول', 'warning'); return; }
+      try { const r = await API.req('PUT', '/owner-workspace/login-video/link', { url: v }); link = r.link; renderLink(); notify('تم حفظ الرابط ✨ هتتحوّلي له بعد تسجيل الدخول الجاي'); }
+      catch (e) { notify(e.message || 'تعذر حفظ الرابط', 'danger'); }
+    });
+    $('#lvcLinkOpen').addEventListener('click', () => { if (link) window.open(link.url, '_blank', 'noopener'); });
+    $('#lvcLinkDel').addEventListener('click', async () => {
+      if (!confirm('حذف رابط الفيديو؟ النظام هيفتح عادي بعد الدخول (أو هيشغّل الفيديو المرفوع لو موجود).')) return;
+      try { await API.req('DELETE', '/owner-workspace/login-video/link'); link = null; renderLink(); notify('تم حذف الرابط'); }
+      catch (e) { notify(e.message || 'تعذر الحذف', 'danger'); }
+    });
     async function refresh() {
+      try { const l = await API.get('/owner-workspace/login-video/link'); link = l.link; } catch (_) {}
       try {
         const r = await API.get('/owner-workspace/login-video');
         current = r.video; maxMb = r.max_mb || maxMb;
       } catch (e) { $('#lvcBody').innerHTML = '<div class="owner-small">' + esc(e.message || 'تعذر تحميل الفيديو') + '</div>'; return; }
-      render();
+      render(); renderLink();
     }
     function render() {
       $('#lvcBadge').textContent = current ? 'مفعّل' : 'لا يوجد فيديو';
@@ -262,6 +291,12 @@
     }
     refresh();
   }
+
+  // الرجوع من صفحة الفيديو بزرار Back: المتصفح ممكن يرجّع شاشة الدخول القديمة من الذاكرة → نعمل reload فيفتح النظام (الجلسة موجودة)
+  window.addEventListener('pageshow', (e) => {
+    try { if (e.persisted && sessionStorage.getItem('arLoginVideoRedirect')) { sessionStorage.removeItem('arLoginVideoRedirect'); location.reload(); } } catch (_) {}
+  });
+  try { if (!performance.getEntriesByType('navigation')[0] || performance.getEntriesByType('navigation')[0].type !== 'back_forward') sessionStorage.removeItem('arLoginVideoRedirect'); } catch (_) {}
 
   window.ShroukLoginVideo = { prime, play, mountCard };
 })();

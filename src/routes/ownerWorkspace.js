@@ -7,7 +7,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { Readable } = require('stream');
 const { getStorageConfig, storageAuthHeaders } = require('../utils/supabaseStorage');
-const { VIDEO_BUCKET, MAX_VIDEO_MB, MAX_VIDEO_SIZE, VIDEO_TYPES, isShroukUser, getVideoRow, streamUrl, verifyStreamToken, sniffVideo } = require('../utils/loginVideo');
+const { normalizeVideoLink, getLink, VIDEO_BUCKET, MAX_VIDEO_MB, MAX_VIDEO_SIZE, VIDEO_TYPES, isShroukUser, getVideoRow, streamUrl, verifyStreamToken, sniffVideo } = require('../utils/loginVideo');
 
 // بث فيديو الدخول: متاح قبل الـ authenticate لأن <video> مش بيبعت Authorization header.
 // الأمان: توكن JWT قصير العمر (purpose=login_video) + نتأكد من الداتابيز إن صاحبه شروق/owner/نشط.
@@ -301,6 +301,23 @@ function publicLoginVideo(row, userId) {
 }
 router.get('/login-video', async (req, res) => {
   res.json({ video: publicLoginVideo(await getVideoRow(req.user.id), req.user.id), max_mb: MAX_VIDEO_MB });
+});
+// رابط فيديو خارجي (Drive/YouTube/Vimeo): بعد الدخول بالـ OTP المستخدمة تتحوّل للرابط بدل ما النظام يفتح
+router.get('/login-video/link', async (req, res) => {
+  const link = await getLink(req.user.id);
+  res.json({ link: link ? { url: link.url, created_at: link.created_at } : null });
+});
+router.put('/login-video/link', async (req, res) => {
+  let url;
+  try { url = normalizeVideoLink(req.body.url); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  const existing = await getLink(req.user.id);
+  if (existing) await run("UPDATE owner_login_video_link SET url=?, created_at=datetime('now') WHERE user_id=?", [url, req.user.id]);
+  else await run('INSERT INTO owner_login_video_link(user_id, url) VALUES(?, ?)', [req.user.id, url]);
+  res.json({ link: { url } });
+});
+router.delete('/login-video/link', async (req, res) => {
+  await run('DELETE FROM owner_login_video_link WHERE user_id=?', [req.user.id]);
+  res.json({ link: null });
 });
 router.post('/login-video', acceptVideoUpload, async (req, res) => {
   const file = req.file;

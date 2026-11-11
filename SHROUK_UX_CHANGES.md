@@ -20,3 +20,7 @@
 
 
 ## بحث المنتجات في البوت: SKU فقط — src/telegram/reports.js, bot.js, invoiceFlow.js, intents.js
+
+
+## فيديو الترحيب برابط (Drive/YouTube/Vimeo) — docs/LOGIN_VIDEO_LINK.md
+جديد: جدول owner_login_video_link، مسارات GET/PUT/DELETE /api/owner-workspace/login-video/link — معدّل: loginVideo.js, ownerWorkspace.js, schema.js, login-video.js (v5), index.html, sw.js (v15)

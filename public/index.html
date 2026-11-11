@@ -6202,7 +6202,9 @@ async function doLogin() {
       state.token=data.token;state.user=data.user;localStorage.setItem('arToken',data.token);localStorage.setItem('arUser',JSON.stringify(data.user));
       if(data.idle_minutes)localStorage.setItem('arIdleMin',String(data.idle_minutes));localStorage.setItem('arLastActive',String(Date.now()));
       ownerLoginPending=false;
-      try{window.ShroukLoginVideo&&ShroukLoginVideo.play(data);}catch(e){} // فيديو شروق: فوراً بعد الـ OTP، مرة واحدة لكل دخول
+      let redirected=false;
+      try{redirected=!!window.ShroukLoginVideo&&ShroukLoginVideo.play(data)==='redirect';}catch(e){} // فيديو شروق: فوراً بعد الـ OTP، مرة واحدة لكل دخول (لو رابط خارجي: تحويل بدل فتح النظام)
+      if(redirected)return;
       initApp();return;
     }
     if(!username||!password) throw new Error('يرجى إدخال اسم المستخدم وكلمة المرور');
@@ -16750,7 +16752,7 @@ async function saveSettings() {
 <script src="/receivables.js?v=13" defer></script>
 
 <script src="/session-guard.js?v=1" defer></script>
-<script src="/login-video.js?v=3" defer></script>
+<script src="/login-video.js?v=5" defer></script>
 <script src="/owner-space.js" defer></script>
 <script src="/shrouk-mobile.js?v=1" defer></script>
 </body>
