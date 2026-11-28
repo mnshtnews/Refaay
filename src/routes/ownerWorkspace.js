@@ -7,7 +7,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { Readable } = require('stream');
 const { getStorageConfig, storageAuthHeaders } = require('../utils/supabaseStorage');
-const { normalizeVideoLink, getLink, VIDEO_BUCKET, MAX_VIDEO_MB, MAX_VIDEO_SIZE, VIDEO_TYPES, isShroukUser, getVideoRow, streamUrl, verifyStreamToken, sniffVideo } = require('../utils/loginVideo');
+const { normalizeVideoLink, getLink, VIDEO_BUCKET, MAX_VIDEO_MB, MAX_VIDEO_SIZE, VIDEO_TYPES, isOwnerUser, ownerHasLoginVideo, getVideoRow, streamUrl, verifyStreamToken, sniffVideo } = require('../utils/loginVideo');
 
 // بث فيديو الدخول: متاح قبل الـ authenticate لأن <video> مش بيبعت Authorization header.
 // الأمان: توكن JWT قصير العمر (purpose=login_video) + نتأكد من الداتابيز إن صاحبه شروق/owner/نشط.
@@ -15,21 +15,21 @@ router.get('/login-video/stream', async (req, res) => {
   const userId = verifyStreamToken(req.query.t);
   if (!userId) return res.status(401).json({ error: 'انتهت صلاحية رابط الفيديو' });
   const user = await get('SELECT id,username,role,is_active FROM users WHERE id=?', [userId]);
-  if (!user || !user.is_active || !isShroukUser(user)) return res.status(404).json({ error: 'المورد غير موجود' });
+  if (!user || !user.is_active || !isOwnerUser(user) || !(await ownerHasLoginVideo(user.id))) return res.status(404).json({ error: 'المورد غير موجود' });
   const row = await getVideoRow(userId);
   if (!row) return res.status(404).json({ error: 'لا يوجد فيديو' });
   await pipePrivateSong(req, res, row, row.video_path, row.video_mime, VIDEO_BUCKET);
 });
 
 router.use(authenticate, authorize('owner'));
-// Music is a Shrouk-only feature. Keep the owner endpoints isolated even if
-// another account is later assigned the owner role.
-router.use('/songs', (req, res, next) => {
-  if (String(req.user?.username || '').toLowerCase() !== 'shrouk') {
-    return res.status(404).json({ error: 'المورد غير موجود' });
-  }
-  next();
-});
+// كل ميزة في مساحة المالك بتتفعّل/تتقفل لكل مالك من صفحة "المالكون" (req.ownerPerms بيتحط في authenticate)
+const { hasExtra } = require('../utils/ownerFeatures');
+const needExtra = (key) => (req, res, next) => (hasExtra(req.ownerPerms, key)
+  ? next()
+  : res.status(403).json({ error: 'هذه الميزة غير مفعّلة لحسابك', code: 'FEATURE_DENIED', feature: key }));
+router.use('/songs', needExtra('owner_songs'));
+router.use('/notes', needExtra('owner_notes'));
+
 router.get('/notes', async (req,res)=>{const notes=await all('SELECT id,title,body,color,is_pinned,created_at,updated_at FROM owner_notes WHERE user_id=? ORDER BY is_pinned DESC, updated_at DESC',[req.user.id]);res.json({notes});});
 router.post('/notes', async (req,res)=>{const title=String(req.body.title||'').trim();const body=String(req.body.body||'');const color=['rose','lavender','peach','mint'].includes(req.body.color)?req.body.color:'rose';if(!title||title.length>160||body.length>20000)return res.status(400).json({error:'عنوان الملاحظة مطلوب والنص محدود بـ20 ألف حرف'});const id=await insert('INSERT INTO owner_notes(user_id,title,body,color) VALUES(?,?,?,?)',[req.user.id,title,body,color]);const note=await get('SELECT id,title,body,color,is_pinned,created_at,updated_at FROM owner_notes WHERE id=? AND user_id=?',[id,req.user.id]);res.status(201).json({note});});
 router.put('/notes/:id', async (req,res)=>{const current=await get('SELECT id FROM owner_notes WHERE id=? AND user_id=?',[req.params.id,req.user.id]);if(!current)return res.status(404).json({error:'الملاحظة غير موجودة'});const fields=[];const values=[];if(Object.hasOwn(req.body,'title')){const title=String(req.body.title||'').trim();if(!title||title.length>160)return res.status(400).json({error:'العنوان مطلوب وبحد أقصى 160 حرفاً'});fields.push('title=?');values.push(title);}if(Object.hasOwn(req.body,'body')){const body=String(req.body.body||'');if(body.length>20000)return res.status(400).json({error:'النص يتجاوز الحد المسموح'});fields.push('body=?');values.push(body);}if(Object.hasOwn(req.body,'color')){if(!['rose','lavender','peach','mint'].includes(req.body.color))return res.status(400).json({error:'اللون غير مدعوم'});fields.push('color=?');values.push(req.body.color);}if(Object.hasOwn(req.body,'is_pinned')){fields.push('is_pinned=?');values.push(req.body.is_pinned?1:0);}if(!fields.length)return res.status(400).json({error:'لا توجد تغييرات'});fields.push("updated_at=datetime('now')");values.push(req.params.id,req.user.id);await run('UPDATE owner_notes SET '+fields.join(',')+' WHERE id=? AND user_id=?',values);res.json({note:await get('SELECT id,title,body,color,is_pinned,created_at,updated_at FROM owner_notes WHERE id=? AND user_id=?',[req.params.id,req.user.id])});});
@@ -273,10 +273,7 @@ router.delete('/songs/:id', async (req, res) => {
 });
 
 // ───────── فيديو الترحيب عند الدخول (شروق فقط) ─────────
-router.use('/login-video', (req, res, next) => {
-  if (!isShroukUser(req.user)) return res.status(404).json({ error: 'المورد غير موجود' });
-  next();
-});
+router.use('/login-video', needExtra('login_video'));
 const videoUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_VIDEO_SIZE, files: 1 },

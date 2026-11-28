@@ -22,6 +22,7 @@
 //      العنوان (غلط شائع جداً في التصدير من برامج تانية) ما يبوّظش الاستيراد.
 // ═══════════════════════════════════════════════════════════════════════════
 
+const { canSeeCost, canOverrideCredit, canBackdate } = require('../utils/ownerFeatures');
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
@@ -264,7 +265,7 @@ router.get('/products/export', authorize('admin', 'manager', 'warehouse'), async
   const quality = String(req.query.quality || '');
   const allowedQuality = new Set(['missing_image', 'missing_sale_price', 'missing_cost_price', 'missing_category', 'missing_any']);
   if (!allowedQuality.has(quality)) return res.status(400).json({ error: 'اختر نوع نقص بيانات صحيحاً' });
-  const canViewCost = req.user.can_view_cost_price || ['admin', 'owner'].includes(req.user.role);
+  const canViewCost = canSeeCost(req.user);
   if (quality === 'missing_cost_price' && !canViewCost) return res.status(403).json({ error: 'ليس لديك صلاحية الاطلاع على سعر الشراء' });
 
   const missingImage = `(p.image_path IS NULL OR TRIM(p.image_path) = '')`;

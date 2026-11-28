@@ -68,7 +68,7 @@
      بيشتغل لحساب role=owner/username=shrouk فقط؛ أي حساب تاني = لا أثر. ═══ -->
 <script>
 (function(){try{var u=JSON.parse(localStorage.getItem('arUser')||'null');
-if(u&&u.role==='owner'&&String(u.username||'').trim().toLowerCase()==='shrouk'&&localStorage.getItem('arToken')){
+if(u&&u.role==='owner'&&!(u.permissions&&u.permissions.extras&&u.permissions.extras.mobile_ux===false)&&localStorage.getItem('arToken')){
 var r=document.documentElement;r.classList.add('shrouk-ux');r.setAttribute('data-sx-splash','1');
 setTimeout(function(){r.removeAttribute('data-sx-splash')},7000);}}catch(e){}})();
 </script>
@@ -2996,6 +2996,7 @@ tbody.ts-flash > tr:nth-child(4) { animation-delay: .06s; } tbody.ts-flash > tr:
 <body>
 <!-- شاشة افتتاح "شروق": شمس بتطلع من الأفق (بتظهر لحساب شروق فقط، CSS بيخفيها لغيره) -->
 <div id="sxSplash" aria-hidden="true"><div class="sx-stars"></div><div class="sx-sunwrap"><div class="sx-rays"></div><div class="sx-disc"></div></div><div class="sx-horizon"></div><div class="sx-word"><b>شروق</b><span>مؤسسة الرفاعي</span></div></div>
+<script>try{var __u=JSON.parse(localStorage.getItem('arUser')||'null');if(__u&&__u.full_name){var __b=document.querySelector('#sxSplash .sx-word b');if(__b)__b.textContent=String(__u.full_name).trim().split(/\s+/)[0];}}catch(e){}</script>
 
 <!-- ═══ PWA UI — عناصر مستقلة تماماً عن باقي التطبيق (شوف script منفصل آخر الملف) ═══ -->
 <div id="pwaUpdateBanner">
@@ -3731,7 +3732,8 @@ tbody.ts-flash > tr:nth-child(4) { animation-delay: .06s; } tbody.ts-flash > tr:
       </div>
 
       <!-- ═══ AUDIT LOG ═══ -->
-      <div class="page" id="page-auditlog">
+      <div class="page" id="page-owners"><div class="page-content" id="ownersRoot"></div></div>
+<div class="page" id="page-auditlog">
         <div class="page-header">
           <div>
             <div class="page-title">سجل التدقيق</div>
@@ -6208,6 +6210,7 @@ async function doLogin() {
       initApp();return;
     }
     if(!username||!password) throw new Error('يرجى إدخال اسم المستخدم وكلمة المرور');
+    window.ShroukLoginVideo&&ShroukLoginVideo.prime(); // تصريح الصوت لفيديو الترحيب (للمالك بدون OTP)، لازم يحصل داخل لمسة المستخدم
     const data=await API.post('/auth/login',{username,password});
     if(data.requires_2fa) {
       state.token=data.challenge_token; ownerLoginPending=true;
@@ -6218,7 +6221,13 @@ async function doLogin() {
       document.getElementById('loginBtn').innerHTML='<span>تحقق وتابع</span>';document.getElementById('ownerTwoFactorCode').focus();return;
     }
     state.token=data.token;state.user=data.user;localStorage.setItem('arToken',data.token);localStorage.setItem('arUser',JSON.stringify(data.user));
-    if(data.idle_minutes)localStorage.setItem('arIdleMin',String(data.idle_minutes));localStorage.setItem('arLastActive',String(Date.now()));initApp();
+    if(data.idle_minutes)localStorage.setItem('arIdleMin',String(data.idle_minutes));localStorage.setItem('arLastActive',String(Date.now()));
+    if(data.login_video){ // مالك بدون مصادقة ثنائية: نفس فيديو/رابط الترحيب بعد تسجيل الدخول مباشرة
+      let redirected=false;
+      try{redirected=!!window.ShroukLoginVideo&&ShroukLoginVideo.play(data)==='redirect';}catch(e){}
+      if(redirected)return;
+    }
+    initApp();
   } catch(err) { if(ownerLoginPending&&(err.message.includes('انتهت صلاحية الرمز')||err.message.includes('انتهت جلسة التحقق')||err.message.includes('ابدأ تسجيل الدخول من جديد'))){ownerLoginPending=false;state.token=null;document.getElementById('ownerTwoFactorPanel').style.display='none';document.getElementById('loginPassword').closest('.form-group').style.display='';document.getElementById('loginUsername').closest('.form-group').style.display='';document.getElementById('ownerTwoFactorCode').value='';} fail(err.message); }
   finally { btn.disabled=false;if(ownerLoginPending)btn.innerHTML='<span>تحقق وتابع</span>';else btn.innerHTML='<span>دخول إلى النظام</span>'; }
 }
@@ -6586,6 +6595,7 @@ const NAV_CONFIG = [
     { page: 'settings', label: 'إعدادات الشركة', icon: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>`, badge: null, visibleFor: ["admin","manager"] },
     { page: 'users', label: 'المستخدمون', icon: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>`, badge: null, visibleFor: ["admin"] },
     { page: 'import', label: 'استيراد Excel', icon: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`, badge: null, visibleFor: ["admin"] },
+    { page: 'owners', label: 'المالكون', icon: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 14.3 7.2 16.9l.9-5.4L4.2 7.7l5.4-.8z"/><path d="M5 21h14"/></svg>`, visibleFor: ['owner'] },
     { page: 'auditlog', label: 'سجل التدقيق', icon: `<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>`, badge: null, visibleFor: ["admin"] },
   ]},
 ];
@@ -6710,10 +6720,12 @@ function renderMorePage() {
 
 // ── الصلاحيات: مصدر واحد يُطبَّق على كل الأسطح دفعة واحدة ──
 function applyNavPermissions(role) {
-  if (role === 'owner') role = 'admin';
+  const isOwner = role === 'owner';
+  if (isOwner) role = 'admin';
   document.querySelectorAll('[data-visible-for]').forEach(el => {
     const rule = el.dataset.visibleFor;
-    const visible = rule === 'all' || JSON.parse(rule.replace(/&quot;/g, '"')).includes(role);
+    const list = rule === 'all' ? null : JSON.parse(rule.replace(/&quot;/g, '"'));
+    const visible = rule === 'all' || list.includes(role) || (isOwner && list.includes('owner')); // ['owner'] = عناصر للمالكين فقط (مثل صفحة المالكون)
     el.style.display = visible ? '' : 'none';
   });
 }
@@ -6956,6 +6968,9 @@ document.addEventListener('keydown', (e) => {
 });
 
 
+// أي مالك (ما لم تُقفل له ميزة القوائم السريعة من صفحة المالكون) بياخد وضع الـ feed السريع للمنتجات
+function isOwnerFeedUser() { return state.user?.role === 'owner' && state.user?.permissions?.extras?.fast_lists !== false; }
+
 function navigate(page, entity = null) {
   state.currentPage = page;
   state.currentEntity = entity == null ? null : entity;
@@ -6978,6 +6993,7 @@ function navigate(page, entity = null) {
   document.querySelectorAll(`.nav-item[onclick="navigate('${page}')"]`).forEach(n => n.classList.add('active'));
 
   const titles = {
+    owners: ['المالكون', 'إضافة المالكين وتحديد الميزات المتاحة لكل مالك'],
     dashboard: ['لوحة التحكم', 'نظرة عامة شاملة على المخزون والأداء'],
     products: ['المنتجات', 'إدارة كتالوج النجف والإضاءة'],
     inventory: ['المخزون', 'الكميات عبر المخازن وصالات العرض'],
@@ -7291,7 +7307,7 @@ function setProductViewMode(mode) {
   document.getElementById('productViewTableBtn').setAttribute('aria-pressed', String(mode === 'table'));
   document.getElementById('productsCardView').style.display = mode === 'grid' ? '' : 'none';
   document.getElementById('productsDataView').style.display = mode === 'table' ? '' : 'none';
-  const ownerFeed = state.user?.role === 'owner' && String(state.user?.username || '').trim().toLowerCase() === 'shrouk';
+  const ownerFeed = isOwnerFeedUser();
   if (ownerFeed) {
     const moreWrap = document.getElementById('productsLoadMore');
     const moreButton = moreWrap?.querySelector('button');
@@ -7350,7 +7366,7 @@ function renderProducts() {
     return a.name.localeCompare(b.name, 'ar');
   });
 
-  const ownerProductFeed = state.user?.role === 'owner' && String(state.user?.username || '').trim().toLowerCase() === 'shrouk';
+  const ownerProductFeed = isOwnerFeedUser();
   const productPage = document.getElementById('page-products');
   productPage?.classList.toggle('owner-product-feed', ownerProductFeed);
   if (window.productFeedOwnerMode !== ownerProductFeed) {
@@ -7492,7 +7508,7 @@ RDV_PAGE_REFRESHERS['products'] = renderProducts;
 function productFeedBatchSize() { return window.matchMedia?.('(max-width: 640px)').matches ? 24 : 36; }
 function syncOwnerProductFeedObserver(shouldObserve) {
   if (window.productFeedObserver) window.productFeedObserver.disconnect();
-  if (!shouldObserve || state.user?.role !== 'owner' || String(state.user?.username || '').trim().toLowerCase() !== 'shrouk' || !('IntersectionObserver' in window)) return;
+  if (!shouldObserve || !isOwnerFeedUser() || !('IntersectionObserver' in window)) return;
   const target = document.getElementById('productsLoadMore');
   if (!target) return;
   if (!window.productFeedObserver) {
@@ -7503,13 +7519,13 @@ function syncOwnerProductFeedObserver(shouldObserve) {
   window.productFeedObserver.observe(target);
 }
 function filterProducts() {
-  window.productDisplayLimit = state.user?.role === 'owner' && String(state.user?.username || '').trim().toLowerCase() === 'shrouk' ? productFeedBatchSize() : 120;
+  window.productDisplayLimit = isOwnerFeedUser() ? productFeedBatchSize() : 120;
   window.productFeedRenderedCount = 0;
   window.productFeedAppendOnly = false;
   renderProducts();
 }
 function showMoreProducts() {
-  const ownerFeed = state.user?.role === 'owner' && String(state.user?.username || '').trim().toLowerCase() === 'shrouk';
+  const ownerFeed = isOwnerFeedUser();
   if (ownerFeed && window.productFeedLoading) return;
   if (ownerFeed) window.productFeedLoading = true;
   window.productFeedAppendOnly = ownerFeed && window.productViewMode === 'grid';
@@ -16752,7 +16768,8 @@ async function saveSettings() {
 <script src="/receivables.js?v=13" defer></script>
 
 <script src="/session-guard.js?v=1" defer></script>
-<script src="/login-video.js?v=5" defer></script>
+<script src="/login-video.js?v=6" defer></script>
+<script src="/owners-admin.js?v=1" defer></script>
 <script src="/owner-space.js" defer></script>
 <script src="/shrouk-mobile.js?v=1" defer></script>
 </body>

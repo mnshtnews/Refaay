@@ -30,8 +30,11 @@ function normalizeVideoLink(input) {
 }
 async function getLink(userId) { return get('SELECT user_id, url, created_at FROM owner_login_video_link WHERE user_id = ?', [userId]); }
 
-function isShroukUser(user) {
-  return !!user && user.role === 'owner' && String(user.username || '').trim().toLowerCase() === 'shrouk';
+// أي مالك (role=owner). ميزة الفيديو نفسها بتتفعّل/تتقفل لكل مالك من صلاحيات "login_video" (صفحة المالكون).
+function isOwnerUser(user) { return !!user && user.role === 'owner'; }
+async function ownerHasLoginVideo(userId) {
+  const ctx = await require('./ownerFeatures').getOwnerContext(userId);
+  return !!ctx && require('./ownerFeatures').hasExtra(ctx.perms, 'login_video');
 }
 async function getVideoRow(userId) {
   return get('SELECT user_id,video_path,video_mime,video_size,title,created_at FROM owner_login_video WHERE user_id=?', [userId]);
@@ -58,7 +61,7 @@ function sniffVideo(buffer) {
 // الحمولة اللي بترجع مع استجابة OTP الناجحة (أو null). أي خطأ هنا لازم ما يعطّلش تسجيل الدخول.
 async function getLoginVideoPayload(user) {
   try {
-    if (!isShroukUser(user)) return null;
+    if (!isOwnerUser(user) || !(await ownerHasLoginVideo(user.id))) return null;
     const link = await getLink(user.id); // الرابط الخارجي له الأولوية على الفيديو المرفوع
     if (link) return { link: link.url };
     const row = await getVideoRow(user.id);
@@ -66,4 +69,4 @@ async function getLoginVideoPayload(user) {
     return { url: streamUrl(user.id), mime: row.video_mime, size: row.video_size, title: row.title || '' };
   } catch (e) { console.warn('login video lookup failed:', e.message); return null; }
 }
-module.exports = { normalizeVideoLink, getLink, VIDEO_BUCKET, MAX_VIDEO_MB, MAX_VIDEO_SIZE, VIDEO_TYPES, isShroukUser, getVideoRow, streamUrl, verifyStreamToken, sniffVideo, getLoginVideoPayload };
+module.exports = { normalizeVideoLink, getLink, VIDEO_BUCKET, MAX_VIDEO_MB, MAX_VIDEO_SIZE, VIDEO_TYPES, isOwnerUser, ownerHasLoginVideo, getVideoRow, streamUrl, verifyStreamToken, sniffVideo, getLoginVideoPayload };

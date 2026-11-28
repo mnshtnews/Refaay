@@ -147,7 +147,7 @@
     return String(value || '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   }
   function mount() {
-    if (!state?.token || !state?.user || state.user.role !== 'owner' || document.getElementById('app')?.style.display === 'none') return;
+    if (!state?.token || !state?.user || state.user.role !== 'owner' || state.user.permissions?.extras?.owner_profile === false || document.getElementById('app')?.style.display === 'none') return;
     if (!document.getElementById('ownerStudioLauncher')) {
       const button = document.createElement('button');
       button.id = 'ownerStudioLauncher'; button.type = 'button'; button.textContent = '✦ مساحتي'; button.setAttribute('aria-label', 'افتح ملف المالك ومساحته الخاصة');
@@ -170,6 +170,7 @@
           <form class="owner-music-upload" id="ownerSongUploadForm"><div class="owner-music-form-fields"><input class="owner-input" id="ownerSongTitleInput" maxlength="120" placeholder="اسم الأغنية (اختياري)"><input class="owner-input" id="ownerSongArtistInput" maxlength="120" placeholder="اسم الفنان (اختياري)"></div><div class="owner-music-form-fields"><label class="owner-music-file">اختاري ملف الأغنية<input type="file" id="ownerSongAudioInput" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac,.webm" required><small id="ownerSongFileName">MP3 أو M4A أو WAV · حتى 25 ميجابايت</small></label><label class="owner-music-file">غلاف الأغنية (اختياري)<input type="file" id="ownerSongCoverInput" accept="image/jpeg,image/png,image/webp,image/avif"><small>JPG أو PNG أو WEBP · حتى 4 ميجابايت</small></label></div><div class="owner-music-upload-actions"><span class="owner-small">الأغاني خاصة بك ولا تظهر لباقي الحسابات.</span><button type="submit" class="btn btn-primary btn-sm" id="ownerSongUploadButton">＋ إضافة للمفضلة</button></div></form>
           <div class="owner-song-list" id="ownerSongList"><div class="owner-small">جارٍ تحميل مكتبتك...</div></div>
         </section>
+        <div id="ownerSecurityHost"></div>
         <div id="ownerLoginVideoHost"></div>
         <div class="owner-feature-grid">
           <section class="owner-feature-card"><div class="owner-card-heading"><span style="display:flex;align-items:center;gap:10px"><span class="owner-card-icon" aria-hidden="true">✎</span> ملاحظاتي</span><button class="btn btn-primary btn-sm" id="ownerNewNote">＋ ملاحظة جديدة</button></div>
@@ -181,10 +182,17 @@
         </div><div class="owner-profile-footer">ملف خاص بهذا الحساب · يتم حفظ الملاحظات في مساحة المالك</div>
       </section>
     </main>`;
-    const canUseOwnerMusic = String(state.user.username || '').toLowerCase() === 'shrouk';
+    // كل ميزة في "صفحتي" بتتفعّل/تتقفل لكل مالك من صفحة المالكون (state.user.permissions.extras؛ الافتراضي مفعّلة)
+    const ex = (k) => state.user?.permissions?.extras?.[k] !== false;
+    const canUseOwnerMusic = ex('owner_songs');
     if (!canUseOwnerMusic) panel.querySelector('.owner-music-card')?.remove();
-    if (!canUseOwnerMusic) panel.querySelector('#ownerLoginVideoHost')?.remove();
+    if (!ex('login_video')) panel.querySelector('#ownerLoginVideoHost')?.remove();
     else window.ShroukLoginVideo?.mountCard(panel.querySelector('#ownerLoginVideoHost'));
+    window.OwnerSecurity?.mountCard(panel.querySelector('#ownerSecurityHost'));   // المصادقة الثنائية + تغيير كلمة المرور (دايمًا متاحة لصاحب الحساب)
+    const hide = (el) => { if (el) el.style.display = 'none'; };
+    if (!ex('owner_notes')) hide(panel.querySelector('#ownerNoteTitle')?.closest('.owner-feature-card'));
+    if (!ex('owner_calculator')) hide(panel.querySelector('.owner-calc')?.closest('section'));
+    if (!ex('owner_sound')) hide(panel.querySelector('.owner-sound-row'));
     document.body.appendChild(panel);
     if (canUseOwnerMusic) mountGlobalMusicPlayer();
     panel.querySelector('#ownerStudioClose').addEventListener('click', closeOwnerProfile);
@@ -422,7 +430,7 @@
     }
   }
   async function loadSongs() {
-    if (String(state?.user?.username || '').toLowerCase() !== 'shrouk') return;
+    if (state?.user?.permissions?.extras?.owner_songs === false) return;
     const host = document.getElementById('ownerSongList');
     if (!host) return;
     try {
@@ -489,8 +497,8 @@
     updateOwnerSky();
     returnFocus = document.activeElement;
     updateProfileIdentity(); panel.classList.add('open'); panel.setAttribute('aria-hidden', 'false');
-    loadNotes();
-    if (String(state.user.username || '').toLowerCase() === 'shrouk') loadSongs();
+    if (state.user?.permissions?.extras?.owner_notes !== false) loadNotes();
+    if (state.user?.permissions?.extras?.owner_songs !== false) loadSongs();
     panel.querySelector('#ownerStudioClose')?.focus({ preventScroll: true });
   }
   function closeOwnerProfile() {

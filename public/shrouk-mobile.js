@@ -9,8 +9,9 @@
   'use strict';
 
   /* ───────── 0) التفعيل ───────── */
+  // تجربة الموبايل المطوّرة: لأي مالك (الافتراضي مفعّلة)، وبتتقفل من صفحة "المالكون" لو ميزة mobile_ux اتقفلت
   function isShroukUser(u) {
-    return !!u && u.role === 'owner' && String(u.username || '').trim().toLowerCase() === 'shrouk';
+    return !!u && u.role === 'owner' && !(u.permissions && u.permissions.extras && u.permissions.extras.mobile_ux === false);
   }
   function currentUser() {
     try { if (typeof state !== 'undefined' && state && state.user) return state.user; } catch (_) {}
@@ -557,7 +558,7 @@
     const now = new Date(), h = now.getHours() + now.getMinutes() / 60;
     const isNight = h < 5.5 || h >= 18.5, isDay = h >= 9 && h < 16;
     hero.classList.toggle('is-night', isNight); hero.classList.toggle('is-day', isDay);
-    const greet = h < 5.5 ? 'سهرانة النهارده؟' : h < 12 ? 'صباح الخير' : h < 18.5 ? 'نهارك سعيد' : 'مساء الخير';
+    const greet = h < 5.5 ? 'ليلة هادية 🌙' : h < 12 ? 'صباح الخير' : h < 18.5 ? 'نهارك سعيد' : 'مساء الخير';
     let name = 'شروق';
     try { const u = state.user; name = (typeof normalizeUserDisplayName === 'function' ? normalizeUserDisplayName(u.full_name) : u.full_name) || 'شروق'; name = String(name).trim().split(/\s+/)[0]; } catch (_) {}
     hero.querySelector('h2').textContent = greet + ' يا ' + name + (isNight ? ' 🌙' : ' ☀️');

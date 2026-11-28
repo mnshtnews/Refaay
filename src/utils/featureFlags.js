@@ -1,11 +1,9 @@
-// utils/featureFlags.js
-// تفعيل تحسينات الأداء/تجربة الموبايل تدريجياً: الأول لحساب المالكة "شروق"
-// (username = shrouk) فقط عشان تتقارن مع باقي الحسابات، وبعد الموافقة تتعمّم
-// بضبط متغير البيئة  FAST_LISTS=all  من غير أي تعديل في الكود.
-function isShroukUser(user) {
-  return !!user && user.role === 'owner' && String(user.username || '').trim().toLowerCase() === 'shrouk';
+// utils/featureFlags.js — تفعيل تحسينات الأداء/تجربة الموبايل
+// "القوائم السريعة": مفعّلة لأي مالك عنده ميزة fast_lists (الافتراضي لكل المالكين)، ولكل المستخدمين لو FAST_LISTS=all.
+function isOwnerUser(user) { return !!user && user.role === 'owner'; }
+function useFastLists(user, ownerPerms) {
+  if (process.env.FAST_LISTS === 'all') return true;
+  if (!isOwnerUser(user)) return false;
+  return !ownerPerms || !ownerPerms.extras || ownerPerms.extras.fast_lists !== false;
 }
-function useFastLists(user) {
-  return process.env.FAST_LISTS === 'all' || isShroukUser(user);
-}
-module.exports = { isShroukUser, useFastLists };
+module.exports = { isOwnerUser, useFastLists };

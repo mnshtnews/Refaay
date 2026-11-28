@@ -41,7 +41,7 @@ router.get('/', async (req, res) => {
 
   const customerRows = await all(sql, params);
   let customers;
-  if (useFastLists(req.user)) {
+  if (useFastLists(req.user, req.ownerPerms)) {
     // مسار سريع: 3 استعلامات تجميعية بدل 4 استعلامات لكل عميل (نفس النتيجة بالظبط)
     const balances = await getCustomerBalancesBatch(customerRows);
     customers = customerRows.map(c => ({ ...c, is_active: !!c.is_active, balance: balances.get(Number(c.id)) }));

@@ -1,6 +1,9 @@
 // middleware/auth.js
 const jwt = require('jsonwebtoken');
 const { validateSession, MAX_HOURS } = require('../utils/sessions');
+const ownerFeatures = require('../utils/ownerFeatures');
+const { getOwnerNames, installMask } = require('../utils/ownerMask');
+const ACTION_AR = { view: 'عرض', create: 'إضافة', edit: 'تعديل', delete: 'حذف' };
 
 // أمان: ممنوع أي fallback ثابت للمفتاح السري في الكود. لو الـ env var
 // مش موجود، السيرفر يرفض يشتغل بدل ما يستخدم مفتاح معروف للعامة
@@ -46,6 +49,18 @@ async function authenticate(req, res, next) {
     const background = req.headers['x-background'] === '1';
     const result = await validateSession(decoded.sid, decoded.id, { touch: !background });
     if (!result.ok) return sessionExpired(res, result.reason);
+
+    if (decoded.role === 'owner') {
+      // صلاحيات المالك: بتتقرأ من الداتابيز عند كل طلب (كاش 5 ثواني) فتغييرها بيسري فورًا، والـ JWT ما بيحملهاش
+      const ctx = await ownerFeatures.getOwnerContext(decoded.id);
+      if (!ctx) return sessionExpired(res, 'revoked');
+      req.ownerCtx = ctx; req.ownerPerms = ctx.perms; req.isRootOwner = ctx.isRoot;
+      decoded.ownerPerms = ctx.perms; // عشان المساعدات (canSeeCost…) تشتغل بـ req.user بس
+      const denied = ownerFeatures.checkAccess(ctx.perms, { baseUrl: req.baseUrl, method: req.method, path: req.path });
+      if (denied) return res.status(403).json({ error: `ليس لديك صلاحية ${ACTION_AR[denied.action]} في «${denied.label}»`, code: 'FEATURE_DENIED', feature: denied.feature, action: denied.action });
+    } else {
+      installMask(res, await getOwnerNames()); // غير المالك ما يشوفش أسماء المالكين في أي استجابة
+    }
   } catch (err) {
     // عطل مؤقت في الداتابيز ≠ جلسة منتهية: 503 (الواجهة ما تعملش logout على 503)
     console.error('session validation failed:', err.message);

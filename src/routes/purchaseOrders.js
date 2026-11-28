@@ -1,4 +1,5 @@
 // routes/purchaseOrders.js
+const { canSeeCost, canOverrideCredit, canBackdate } = require('../utils/ownerFeatures');
 const express = require('express');
 const router  = express.Router();
 const multer = require('multer');
@@ -387,7 +388,7 @@ router.post('/', authorize('admin','manager'), async (req, res) => {
 
   // ── حد ائتمان المورد (آجل/تقسيط) — المدير فقط يقدر يتجاوزه صراحةً (نفس قاعدة العملاء) ──
   const creditError = await checkSupplierCreditLimit(supplier_id, total, poType);
-  if (creditError && !(['admin','owner'].includes(req.user.role) && override_credit_limit)) {
+  if (creditError && !(canOverrideCredit(req.user) && override_credit_limit)) {
     return res.status(400).json(creditError);
   }
 

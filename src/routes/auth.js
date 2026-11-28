@@ -3,7 +3,9 @@ const express = require('express');
 const bcrypt = require('bcryptjs');
 const router = express.Router();
 const { get, run, all } = require('../db/database');
-const nodemailer = require('nodemailer');
+const { getOwnerEmail, maskOwnerEmail, hashOwnerEmailCode, sendOwnerLoginCode } = require('../utils/ownerOtp');
+const ownerFeatures = require('../utils/ownerFeatures');
+const { EMAIL_RE } = require('../utils/ownerOtp');
 const { generateToken, authenticate, JWT_SECRET } = require('../middleware/auth');
 const { getLoginVideoPayload } = require('../utils/loginVideo');
 const { createSession, revokeSession, IDLE_MINUTES } = require('../utils/sessions');
@@ -92,6 +94,11 @@ router.post('/login', asyncHandler(async (req, res) => {
     return res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
   }
 
+  if (user.role === 'owner' && Number(user.two_factor_enabled) !== 1) {
+    // مالك بدون مصادقة ثنائية (اختيارية): دخول مباشر بنفس إمكانيات الجلسة (فيديو الترحيب + الصلاحيات)
+    await logAction(user.id, 'login', 'user', user.id, { method: 'password' });
+    return issueOwnerSession(user, req, res);
+  }
   if (user.role === 'owner') {
     let to;
     const lastSentAt = user.owner_email_otp_sent_at ? Date.parse(user.owner_email_otp_sent_at) : 0;
@@ -100,7 +107,7 @@ router.post('/login', asyncHandler(async (req, res) => {
     }
     const code = String(crypto.randomInt(100000, 1000000));
     try {
-      to = getOwnerEmail();
+      to = (user.two_factor_email && EMAIL_RE.test(user.two_factor_email)) ? user.two_factor_email : getOwnerEmail(); // بريد المالك الخاص، أو بريد النظام الافتراضي (شروق)
       await sendOwnerLoginCode(to, code);
     } catch (error) {
       console.error('Owner email OTP delivery failed', { code: error.code || null, responseCode: error.responseCode || null, command: error.command || null });
@@ -140,52 +147,6 @@ router.post('/login', asyncHandler(async (req, res) => {
 }));
 
 // بريد المالك: رمز OTP قصير العمر، محفوظ كـ HMAC ولا يُخزَّن كنص صريح.
-function getOwnerEmail() {
-  const email = String(process.env.OWNER_EMAIL || 'oalaaofficial@gmail.com').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error('Invalid owner email'), { code: 'OWNER_EMAIL_NOT_CONFIGURED' });
-  return email;
-}
-function maskOwnerEmail(email) { const [name, domain] = email.split('@'); return (name[0] || '*') + '*'.repeat(Math.max(2, Math.min(name.length - 1, 8))) + '@' + domain; }
-function hashOwnerEmailCode(code) { return crypto.createHmac('sha256', JWT_SECRET).update(String(code)).digest('hex'); }
-async function sendOwnerLoginCode(to, code) {
-  const subject = 'رمز التحقق لحساب المالك';
-  const text = 'رمز التحقق الخاص بتسجيل الدخول هو: ' + code + '\nصالح لمدة 5 دقائق. إذا لم تطلبه، تجاهل هذه الرسالة.';
-  const html = '<div dir="rtl" style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;color:#241b24"><h2>رمز التحقق</h2><p>استخدم الرمز التالي لإكمال تسجيل الدخول إلى حساب المالك:</p><div style="font-size:30px;font-weight:700;letter-spacing:8px;text-align:center;padding:18px;background:#f8eff6;border-radius:12px">' + code + '</div><p>الرمز صالح لمدة 5 دقائق، ولا تشاركه مع أي شخص.</p><small>إذا لم تطلب هذا الرمز، يمكنك تجاهل الرسالة.</small></div>';
-
-  // Railway Free/Trial/Hobby blocks outbound SMTP; its HTTPS API remains available.
-  const resendKey = String(process.env.RESEND_API_KEY || '').trim();
-  if (resendKey) {
-    const sender = String(process.env.RESEND_FROM_EMAIL || '').trim();
-    if (!sender) throw Object.assign(new Error('RESEND_FROM_EMAIL is missing'), { code: 'OWNER_EMAIL_NOT_CONFIGURED' });
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12_000);
-    try {
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ from: sender, to: [to], subject, text, html }),
-        signal: controller.signal,
-      });
-      if (!response.ok) throw Object.assign(new Error('Resend rejected owner OTP'), { code: 'ERESEND', responseCode: response.status });
-      return;
-    } catch (error) {
-      if (error.code) throw error;
-      throw Object.assign(new Error('Resend HTTPS request failed'), { code: error.name === 'AbortError' ? 'ETIMEDOUT' : (error.cause && error.cause.code) || 'ERESEND_NETWORK' });
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  const sender = String(process.env.GMAIL_USER || to).trim();
-  const appPassword = String(process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
-  if (!appPassword) throw Object.assign(new Error('Gmail App Password or Resend API key is missing'), { code: 'OWNER_EMAIL_NOT_CONFIGURED' });
-  const transporter = nodemailer.createTransport({ service: 'gmail', auth: { user: sender, pass: appPassword }, connectionTimeout: 12000, greetingTimeout: 10000, socketTimeout: 15000 });
-  try {
-    await transporter.sendMail({ from: { name: 'الرفاعي ERP', address: sender }, to, subject, text, html });
-  } finally {
-    transporter.close();
-  }
-}
 async function getOwnerEmailChallenge(req, res) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) { res.status(401).json({ error: 'جلسة التحقق غير صالحة' }); return null; }
@@ -200,9 +161,10 @@ async function getOwnerEmailChallenge(req, res) {
 async function issueOwnerSession(user, req, res) {
   const sid = await createSession(user, req);
   const token = generateToken({ ...user, role: 'owner', can_view_cost_price: 1 }, sid);
-  // فيديو الترحيب (لشروق فقط). بنرجّعه بس عند إكمال الباسورد + OTP، فبيتعرض مرة واحدة لكل تسجيل دخول.
+  // فيديو الترحيب (لكل مالك مفعّل له الميزة). بنرجّعه بس عند إكمال تسجيل الدخول، فبيتعرض مرة واحدة لكل دخول.
   const login_video = await getLoginVideoPayload({ id: user.id, role: 'owner', username: user.username });
-  return res.json({ token, idle_minutes: IDLE_MINUTES, login_video, user: { id: user.id, full_name: user.full_name, username: user.username, role: 'owner', can_view_cost_price: true, avatar_url: user.avatar_url || null } });
+  const ctx = await ownerFeatures.getOwnerContext(user.id);
+  return res.json({ token, idle_minutes: IDLE_MINUTES, login_video, user: { id: user.id, full_name: user.full_name, username: user.username, role: 'owner', can_view_cost_price: !ctx || ctx.perms.extras.see_cost_price !== false, avatar_url: user.avatar_url || null, is_root: !!(ctx && ctx.isRoot), permissions: ctx ? ctx.perms : ownerFeatures.fullPermissions() } });
 }
 
 const ownerEmailOtpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 8, standardHeaders: true, legacyHeaders: false, message: { error: 'محاولات تحقق كثيرة، حاول بعد 15 دقيقة' } });
@@ -269,12 +231,31 @@ router.put('/profile', authenticate, (req, res, next) => {
 router.get('/me', authenticate, asyncHandler(async (req, res) => {
   const user = await get('SELECT id, full_name, username, role, can_view_cost_price, avatar_url, is_active FROM users WHERE id = ?', [req.user.id]);
   if (!user || !user.is_active) return res.status(401).json({ error: 'الحساب غير متاح، يرجى تسجيل الدخول مرة أخرى' });
-  res.json({ idle_minutes: IDLE_MINUTES, user: { id: user.id, full_name: user.full_name, username: user.username, role: user.role, can_view_cost_price: !!user.can_view_cost_price, avatar_url: user.avatar_url || null } });
+  const ownerCtx = user.role === 'owner' ? await ownerFeatures.getOwnerContext(user.id) : null;
+  res.json({ idle_minutes: IDLE_MINUTES, user: { id: user.id, full_name: user.full_name, username: user.username, role: user.role, can_view_cost_price: !!user.can_view_cost_price, avatar_url: user.avatar_url || null, ...(ownerCtx ? { is_root: ownerCtx.isRoot, permissions: ownerCtx.perms } : {}) } });
 }));
 
 // POST /api/auth/heartbeat — الواجهة بتبعته (كل بضع دقايق) طالما المستخدم بيتفاعل فعلًا مع الشاشة،
 // عشان القراءة/الكتابة في فورم من غير طلبات API ما تتحسبش خمول.
 router.post('/heartbeat', authenticate, (req, res) => res.json({ ok: true, idle_minutes: IDLE_MINUTES }));
+
+// POST /api/auth/change-password — تغيير كلمة المرور من جوا الحساب (كلمة المرور الحالية مطلوبة)
+// بيقفل باقي جلسات نفس المستخدم (الجلسة الحالية بس هي اللي تفضل).
+const changePwLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'محاولات كتير. حاول بعد شوية' } });
+router.post('/change-password', changePwLimiter, authenticate, asyncHandler(async (req, res) => {
+  const current = String(req.body.current_password || ''), next = String(req.body.new_password || '');
+  if (next.length < 8) return res.status(400).json({ error: 'كلمة المرور الجديدة لازم تكون 8 حروف/أرقام على الأقل' });
+  if (next === current) return res.status(400).json({ error: 'كلمة المرور الجديدة لازم تختلف عن الحالية' });
+  const user = await get('SELECT id, password_hash FROM users WHERE id = ?', [req.user.id]);
+  if (!user || !bcrypt.compareSync(current, user.password_hash)) {
+    await logAction(req.user.id, 'change_password_failed', 'user', req.user.id, null);
+    return res.status(401).json({ error: 'كلمة المرور الحالية غير صحيحة' });
+  }
+  await run("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?", [bcrypt.hashSync(next, 10), req.user.id]);
+  await require('../utils/sessions').revokeUserSessions(req.user.id, 'password_changed', req.sid);
+  await logAction(req.user.id, 'change_password', 'user', req.user.id, null);
+  res.json({ ok: true });
+}));
 
 // POST /api/auth/logout — إنهاء الجلسة على السيرفر (مش مجرد مسح التوكن من المتصفح)
 router.post('/logout', authenticate, asyncHandler(async (req, res) => {

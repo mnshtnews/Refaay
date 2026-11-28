@@ -227,7 +227,37 @@ async function migrateTelegramBotSchema() {
   await run('ALTER TABLE bot_meta ENABLE ROW LEVEL SECURITY');
 }
 
-module.exports = { migrateSessionsSchema, migrateTelegramBotSchema, createSchema, seedInitialData };
+// ───────── المالكون المتعددون: صلاحيات لكل مالك + مصادقة ثنائية اختيارية لكل مالك + إنشاء حساب عمر ─────────
+async function migrateOwnersSchema() {
+  await run('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_root INTEGER NOT NULL DEFAULT 0');
+  await run('ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_enabled INTEGER NOT NULL DEFAULT 0');
+  await run('ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_email TEXT');
+  await run('ALTER TABLE users ADD COLUMN IF NOT EXISTS two_factor_pending_email TEXT');
+  await run(`CREATE TABLE IF NOT EXISTS owner_permissions (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    permissions TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`);
+  await run('ALTER TABLE owner_permissions ENABLE ROW LEVEL SECURITY');
+  // المالك الأساسي (شروق): محمي من تعديل أي مالك تاني
+  await run(`UPDATE users SET is_root = 1 WHERE role = 'owner' AND lower(username) = 'shrouk'`);
+  // مرة واحدة: كل المالكين الحاليين (شروق) كانوا بيستخدموا رمز البريد، فنحافظ على ده (OTP مفعّل) — المالكين الجدد بيبدأوا بدون OTP
+  const done = await get(`SELECT value FROM bot_meta WHERE key = 'owners_2fa_backfill'`);
+  if (!done) {
+    await run(`UPDATE users SET two_factor_enabled = 1 WHERE role = 'owner'`);
+    await run(`INSERT INTO bot_meta (key, value) VALUES ('owners_2fa_backfill', ?) ON CONFLICT (key) DO NOTHING`, [new Date().toISOString()]);
+  }
+  // حساب المالك "عمر" (كل الصلاحيات، بدون OTP). كلمة المرور مؤقتة ولازم تتغيّر. لو الحساب موجود ما بنلمسوش أبدًا.
+  const omar = await get(`SELECT id FROM users WHERE lower(username) = 'omar'`);
+  if (!omar) {
+    const bcrypt = require('bcryptjs');
+    await run(`INSERT INTO users (full_name, username, password_hash, role, can_view_cost_price, is_active, two_factor_enabled, is_root)
+               VALUES (?, 'omar', ?, 'owner', 1, 1, 0, 0)`, ['عمر', bcrypt.hashSync('123456789', 10)]);
+    console.log("✓ تم إنشاء حساب المالك 'omar' (كلمة المرور المؤقتة: 123456789) — غيّرها فورًا");
+  }
+}
+
+module.exports = { migrateSessionsSchema, migrateTelegramBotSchema, migrateOwnersSchema, createSchema, seedInitialData };
 
 // ═══════════════════════════════════════════════════════
 //  المرحلة الثانية — الموردون والمشتريات

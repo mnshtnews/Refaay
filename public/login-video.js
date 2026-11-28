@@ -113,7 +113,7 @@
     if (!info || !info.url || overlay) return false;
     injectCss();
     const el = document.createElement('div'); el.id = 'sxLoginVideo'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'فيديو الترحيب');
-    el.innerHTML = '<div class="lv-load"><div class="lv-sun"></div></div>' + '<button type="button" class="lv-pause" aria-label="إيقاف مؤقت">⏸</button><button type="button" class="lv-sound">🔊 اضغطي لتشغيل الصوت</button><div class="lv-bar"><i></i></div>';
+    el.innerHTML = '<div class="lv-load"><div class="lv-sun"></div></div>' + '<button type="button" class="lv-pause" aria-label="إيقاف مؤقت">⏸</button><button type="button" class="lv-sound">🔊 اضغط لتشغيل الصوت</button><div class="lv-bar"><i></i></div>';
     // نستخدم العنصر المجهّز لو موجود (نفس العنصر اللي اتفعّل بلمسة المستخدم)
     const v = (!opts.preview && primed) ? primed : document.createElement('video');
     if (v === primed) primed = null;
@@ -186,9 +186,9 @@
   async function mountCard(host) {
     if (!host || host.__lv) return; host.__lv = true;
     let u = null; try { u = state.user; } catch (_) {}
-    if (!u || u.role !== 'owner' || String(u.username || '').toLowerCase() !== 'shrouk') { host.remove(); return; }
+    if (!u || u.role !== 'owner' || (u.permissions && u.permissions.extras && u.permissions.extras.login_video === false)) { host.remove(); return; }
     injectCss();
-    host.innerHTML = '<section class="owner-feature-card owner-video-card"><div class="lvc-head"><div><div class="lvc-title"><span class="owner-card-icon" aria-hidden="true">🎬</span> فيديو الترحيب</div><p class="lvc-caption">فيديو يشتغل تلقائيًا أول ما تسجّلي الدخول (بعد رمز التحقق) ولازم يكتمل قبل ما يفتح النظام، مرة واحدة فقط في كل تسجيل دخول. خاص بحسابك ولا يظهر لأي حساب آخر.</p></div><span class="lvc-badge" id="lvcBadge">لا يوجد فيديو</span></div><div class="lvc-link"><div class="lvc-title" style="font-size:.92rem">🔗 رابط الفيديو (Google Drive / YouTube)</div><div class="lvc-linkrow"><input id="lvcLink" type="url" inputmode="url" dir="ltr" autocomplete="off" placeholder="https://drive.google.com/file/d/…/view"><button type="button" class="lvc-btn primary" id="lvcLinkSave">حفظ الرابط</button></div><div class="lvc-actions" id="lvcLinkActions" style="display:none"><button type="button" class="lvc-btn" id="lvcLinkOpen">فتح الرابط للتجربة</button><button type="button" class="lvc-btn danger" id="lvcLinkDel">حذف الرابط</button></div><p class="lvc-note">بعد تسجيل الدخول (باسورد + OTP) بتتحوّلي للرابط ده <b>بدل ما النظام يفتح</b>، ولما تخلصي ارجعي للنظام (زرار الرجوع أو افتحي لينكه) وهتلاقي نفسك مسجّلة. لازم مشاركة الفيديو في درايف تكون «أي شخص لديه الرابط». <b>الرابط له الأولوية</b> على الفيديو المرفوع تحت.</p></div><div id="lvcBody"><div class="owner-small">جارٍ التحميل…</div></div><div class="lvc-progress" id="lvcProgress"><div class="lvc-track"><i id="lvcFill"></i></div><span class="lvc-pct" id="lvcPct">0%</span><button type="button" class="lvc-btn" id="lvcCancel">إلغاء</button></div><div id="lvcWarn"></div></section>';
+    host.innerHTML = '<section class="owner-feature-card owner-video-card"><div class="lvc-head"><div><div class="lvc-title"><span class="owner-card-icon" aria-hidden="true">🎬</span> فيديو الترحيب</div><p class="lvc-caption">فيديو يشتغل تلقائيًا أول ما تسجّل الدخول (بعد رمز التحقق) ولازم يكتمل قبل ما يفتح النظام، مرة واحدة فقط في كل تسجيل دخول. خاص بحسابك ولا يظهر لأي حساب آخر.</p></div><span class="lvc-badge" id="lvcBadge">لا يوجد فيديو</span></div><div class="lvc-link"><div class="lvc-title" style="font-size:.92rem">🔗 رابط الفيديو (Google Drive / YouTube)</div><div class="lvc-linkrow"><input id="lvcLink" type="url" inputmode="url" dir="ltr" autocomplete="off" placeholder="https://drive.google.com/file/d/…/view"><button type="button" class="lvc-btn primary" id="lvcLinkSave">حفظ الرابط</button></div><div class="lvc-actions" id="lvcLinkActions" style="display:none"><button type="button" class="lvc-btn" id="lvcLinkOpen">فتح الرابط للتجربة</button><button type="button" class="lvc-btn danger" id="lvcLinkDel">حذف الرابط</button></div><p class="lvc-note">بعد تسجيل الدخول (باسورد + OTP) بتتحوّل للرابط ده <b>بدل ما النظام يفتح</b>، ولما تخلص ارجع للنظام (زرار الرجوع أو افتح لينكه) وهتلاقي نفسك مسجّل الدخول. لازم مشاركة الفيديو في درايف تكون «أي شخص لديه الرابط». <b>الرابط له الأولوية</b> على الفيديو المرفوع تحت.</p></div><div id="lvcBody"><div class="owner-small">جارٍ التحميل…</div></div><div class="lvc-progress" id="lvcProgress"><div class="lvc-track"><i id="lvcFill"></i></div><span class="lvc-pct" id="lvcPct">0%</span><button type="button" class="lvc-btn" id="lvcCancel">إلغاء</button></div><div id="lvcWarn"></div></section>';
     const $ = s => host.querySelector(s);
     let current = null, maxMb = 50, xhr = null;
 
@@ -200,8 +200,8 @@
       $('#lvcBadge').classList.toggle('on', !!(link || current));
     }
     $('#lvcLinkSave').addEventListener('click', async () => {
-      const v = $('#lvcLink').value.trim(); if (!v) { notify('الصقي رابط الفيديو الأول', 'warning'); return; }
-      try { const r = await API.req('PUT', '/owner-workspace/login-video/link', { url: v }); link = r.link; renderLink(); notify('تم حفظ الرابط ✨ هتتحوّلي له بعد تسجيل الدخول الجاي'); }
+      const v = $('#lvcLink').value.trim(); if (!v) { notify('الصق رابط الفيديو الأول', 'warning'); return; }
+      try { const r = await API.req('PUT', '/owner-workspace/login-video/link', { url: v }); link = r.link; renderLink(); notify('تم حفظ الرابط ✨ هتتحوّل له بعد تسجيل الدخول الجاي'); }
       catch (e) { notify(e.message || 'تعذر حفظ الرابط', 'danger'); }
     });
     $('#lvcLinkOpen').addEventListener('click', () => { if (link) window.open(link.url, '_blank', 'noopener'); });
@@ -221,7 +221,7 @@
     function render() {
       $('#lvcBadge').textContent = current ? 'مفعّل' : 'لا يوجد فيديو';
       $('#lvcBadge').classList.toggle('on', !!current);
-      const picker = '<label class="lvc-drop" id="lvcDrop"><span class="lvc-ico">🎞️</span><b>' + (current ? 'استبدال الفيديو' : 'اختاري فيديو من جهازك') + '</b><small>MP4 (H.264) أفضل توافق · MOV أو WEBM · حتى ' + maxMb + ' ميجابايت</small><input type="file" id="lvcFile" accept="video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm"></label>';
+      const picker = '<label class="lvc-drop" id="lvcDrop"><span class="lvc-ico">🎞️</span><b>' + (current ? 'استبدال الفيديو' : 'اختر فيديو من جهازك') + '</b><small>MP4 (H.264) أفضل توافق · MOV أو WEBM · حتى ' + maxMb + ' ميجابايت</small><input type="file" id="lvcFile" accept="video/mp4,video/quicktime,video/webm,.mp4,.m4v,.mov,.webm"></label>';
       if (!current) { $('#lvcBody').innerHTML = picker; }
       else {
         const dt = current.created_at ? new Date(String(current.created_at).replace(' ', 'T') + (/[zZ+]/.test(current.created_at) ? '' : 'Z')) : null;
@@ -251,8 +251,8 @@
     }
     async function pick(file) {
       warn('');
-      if (!/\.(mp4|m4v|mov|webm)$/i.test(file.name)) { notify('الصيغة غير مدعومة. اختاري MP4 أو MOV أو WEBM', 'warning'); return; }
-      if (file.size > maxMb * 1024 * 1024) { notify('حجم الفيديو ' + mb(file.size) + ' ميجابايت، والحد الأقصى ' + maxMb + ' ميجابايت. قلّلي الجودة أو اقصّي الفيديو.', 'warning'); return; }
+      if (!/\.(mp4|m4v|mov|webm)$/i.test(file.name)) { notify('الصيغة غير مدعومة. اختر MP4 أو MOV أو WEBM', 'warning'); return; }
+      if (file.size > maxMb * 1024 * 1024) { notify('حجم الفيديو ' + mb(file.size) + ' ميجابايت، والحد الأقصى ' + maxMb + ' ميجابايت. قلّل الجودة أو اقصّ الفيديو.', 'warning'); return; }
       const info = await probe(file);
       if (!info.ok) {
         warn('المتصفح لم يستطع قراءة هذا الفيديو (غالبًا ترميز HEVC/H.265 من الآيفون). يفضّل تحويله إلى MP4 بترميز H.264 حتى يعمل على كل الأجهزة. سنرفعه على أي حال.');
@@ -278,7 +278,7 @@
         else notify(data.error || 'تعذر رفع الفيديو', 'danger');
       };
       const xhr_ok = d => !!d.video;
-      xhr.onerror = () => { end(); notify('انقطع الاتصال أثناء الرفع. جرّبي مرة أخرى', 'danger'); };
+      xhr.onerror = () => { end(); notify('انقطع الاتصال أثناء الرفع. جرّب مرة أخرى', 'danger'); };
       xhr.onabort = () => { end(); notify('تم إلغاء الرفع', 'warning'); };
       xhr.send(form);
     }

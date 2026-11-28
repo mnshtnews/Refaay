@@ -1,4 +1,5 @@
 // routes/products.js
+const { canSeeCost, canOverrideCredit, canBackdate } = require('../utils/ownerFeatures');
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
@@ -248,7 +249,7 @@ router.get('/', async (req, res) => {
   }
 
   // إخفاء سعر التكلفة عن المستخدمين غير المصرح لهم
-  if (!req.user.can_view_cost_price && !['admin','owner'].includes(req.user.role)) {
+  if (!canSeeCost(req.user)) {
     products = products.map((p) => {
       const { cost_price, ...rest } = p;
       return rest;
@@ -269,7 +270,7 @@ router.get('/:id', async (req, res) => {
   const [withStock] = await attachStockSummary([product], req);
   const [withSuppliers] = await attachSupplierTags([withStock]);
 
-  if (!req.user.can_view_cost_price && !['admin','owner'].includes(req.user.role)) {
+  if (!canSeeCost(req.user)) {
     delete withSuppliers.cost_price;
   }
 
@@ -285,7 +286,7 @@ router.get('/barcode/:barcode', async (req, res) => {
   if (!product) return res.status(404).json({ error: 'لا يوجد منتج بهذا الباركود' });
 
   const [withStock] = await attachStockSummary([product], req);
-  if (!req.user.can_view_cost_price && !['admin','owner'].includes(req.user.role)) {
+  if (!canSeeCost(req.user)) {
     delete withStock.cost_price;
   }
   res.json({ product: withStock });

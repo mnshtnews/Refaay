@@ -32,7 +32,7 @@ async function getUserLocationIds(userId) {
 // GET /api/users
 router.get('/', authorize('admin'), async (req, res) => {
   const users = await all(
-    `SELECT id, full_name, username, role, is_active, can_view_cost_price, avatar_url, created_at FROM users ${req.user.role === 'owner' ? '' : "WHERE role <> 'owner'"} ORDER BY id ASC`
+    `SELECT id, full_name, username, role, is_active, can_view_cost_price, avatar_url, created_at FROM users WHERE role <> 'owner' ORDER BY id ASC`
   );
   // أضف المواقع المحددة لكل مستخدم
   const withPerms = await Promise.all(users.map(async u => ({
@@ -89,6 +89,9 @@ router.put('/:id', authorize('admin'), async (req, res) => {
 
   const user = await get(`SELECT * FROM users WHERE id = ?`, [id]);
   if (!user || (user.role === 'owner' && req.user.role !== 'owner')) return res.status(404).json({ error: 'المستخدم غير موجود' });
+  if (user.role === 'owner') return res.status(400).json({ error: 'المالكون بيتم إدارتهم من صفحة «المالكون» فقط' });
+  // أمان: ممنوع ترقية أي حد لـ owner من هنا (المالكين بيتضافوا من صفحة المالكون فقط، وللمالكين فقط)
+  if (role != null && !(['admin', 'manager', 'sales', 'warehouse'].includes(role) || (user.role === 'owner' && role === 'owner'))) return res.status(400).json({ error: 'الدور غير صحيح' });
   const disabling = is_active === 0 || is_active === false;
   if (user.role === 'owner' && ((role && role !== 'owner') || disabling)) return res.status(400).json({ error: 'لا يمكن تغيير دور حساب المالك أو تعطيله من هذه الشاشة' });
   if (user.role === 'admin' && req.user.role !== 'owner' && ((role && role !== 'admin') || disabling || Boolean(password))) return res.status(403).json({ error: 'إدارة صلاحيات وتعطيل حسابات الإدارة متاحة للمالك فقط' });
